@@ -4,10 +4,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-# Build the complete source tree (generated without caches or local .env).
+# Recreate tracked project files; local .env and generated caches are excluded.
 
-mkdir -p "$ROOT/$(dirname ".env.example")"
-cat > "$ROOT/.env.example" <<'EOF'
+mkdir -p "$ROOT"
+cat > "$ROOT/.env.example" <<'__INIT_FILE_0001__'
 # Copier en .env puis adapter.
 # Format flags : ENSEIRB{...}
 
@@ -34,12 +34,11 @@ DNS_PASSWORD=ENSEIRB2026
 PORT_BASTION_SSH=18122
 PORT_WEB_HTTP=18180
 PORT_DNS_UDP=15453
-
-EOF
+__INIT_FILE_0001__
 chmod 644 "$ROOT/.env.example"
 
-mkdir -p "$ROOT/$(dirname ".gitignore")"
-cat > "$ROOT/.gitignore" <<'EOF'
+mkdir -p "$ROOT"
+cat > "$ROOT/.gitignore" <<'__INIT_FILE_0002__'
 .env
 *.log
 **/solution/__pycache__/
@@ -47,13 +46,11 @@ cat > "$ROOT/.gitignore" <<'EOF'
 **/build/
 **/*.o
 **/vuln_dns_server
-
-EOF
-truncate -s 94 "$ROOT/.gitignore"
+__INIT_FILE_0002__
 chmod 644 "$ROOT/.gitignore"
 
-mkdir -p "$ROOT/$(dirname "README.md")"
-cat > "$ROOT/README.md" <<'EOF'
+mkdir -p "$ROOT"
+cat > "$ROOT/README.md" <<'__INIT_FILE_0003__'
 # BatiRenov CTF — "ret2win-avance"
 
 Chaîne de 4 épreuves progressives autour d'une infrastructure de bâtiment
@@ -113,12 +110,70 @@ Accès joueur :
 Le joueur reçoit **soit** un compte SSH sur le bastion **soit** l'IP:port du
 web admin **soit les deux**. Le pivot vers `telecom_net` se fait exclusivement
 via le shell obtenu sur `dns-server` (épreuve 1).
-
-EOF
+__INIT_FILE_0003__
 chmod 644 "$ROOT/README.md"
 
-mkdir -p "$ROOT/$(dirname "docker-compose.yml")"
-cat > "$ROOT/docker-compose.yml" <<'EOF'
+mkdir -p "$ROOT/bastion"
+cat > "$ROOT/bastion/Dockerfile.bastion" <<'__INIT_FILE_0004__'
+FROM ubuntu:22.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      openssh-server \
+      nmap \
+      netcat-openbsd \
+      tcpdump \
+      curl \
+      python3 \
+      python3-pip \
+      gdb \
+      binutils \
+      vim \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir /var/run/sshd && ssh-keygen -A
+RUN useradd -m -s /bin/bash analyste && echo "analyste:ENSEIRB2026" | chpasswd
+RUN echo "AllowUsers analyste" >> /etc/ssh/sshd_config
+
+COPY files/motd.txt /etc/motd
+
+EXPOSE 22
+CMD ["/usr/sbin/sshd", "-D"]
+__INIT_FILE_0004__
+chmod 644 "$ROOT/bastion/Dockerfile.bastion"
+
+mkdir -p "$ROOT/bastion"
+cat > "$ROOT/bastion/README.md" <<'__INIT_FILE_0005__'
+# Bastion (entrée joueur, optionnel)
+
+Machine propre sur `dmz_net` (172.32.0.10). Pas de flag, pas de solution.
+Le joueur s'y connecte en SSH (`PORT_BASTION_SSH`, user/mdp dans `.env`)
+et attaque `dns-server` depuis là.
+
+Inclus uniquement si le déploiement le souhaite :
+    docker compose --profile player-access up -d
+__INIT_FILE_0005__
+chmod 644 "$ROOT/bastion/README.md"
+
+mkdir -p "$ROOT/bastion/files"
+cat > "$ROOT/bastion/files/motd.txt" <<'__INIT_FILE_0006__'
+==============================================================
+  Bastion BatiRenov — Point d'entrée pentest
+==============================================================
+Vous êtes sur le bastion. Le réseau "telecom_net" n'est PAS
+joignable directement depuis cette machine.
+
+Cibles visibles depuis ce bastion (dmz_net) :
+  - 172.32.0.20:53/udp   dns-server   (à exploiter en premier)
+  - 172.32.0.30:80/tcp   web-admin    (utilisable plus tard)
+
+Le binaire vuln_dns_server est dans /opt/ (analyse locale).
+Bonne chasse.
+==============================================================
+__INIT_FILE_0006__
+chmod 644 "$ROOT/bastion/files/motd.txt"
+
+mkdir -p "$ROOT"
+cat > "$ROOT/docker-compose.yml" <<'__INIT_FILE_0007__'
 # =============================================================================
 # BatiRenov CTF — compose global (4 cibles + bastion optionnel)
 # =============================================================================
@@ -228,77 +283,11 @@ networks:
 
 volumes:
   oracle_secret:
-
-EOF
+__INIT_FILE_0007__
 chmod 644 "$ROOT/docker-compose.yml"
 
-mkdir -p "$ROOT/$(dirname "bastion/Dockerfile.bastion")"
-cat > "$ROOT/bastion/Dockerfile.bastion" <<'EOF'
-FROM ubuntu:22.04
-ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      openssh-server \
-      nmap \
-      netcat-openbsd \
-      tcpdump \
-      curl \
-      python3 \
-      python3-pip \
-      gdb \
-      binutils \
-      vim \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN mkdir /var/run/sshd && ssh-keygen -A
-RUN useradd -m -s /bin/bash analyste && echo "analyste:ENSEIRB2026" | chpasswd
-RUN echo "AllowUsers analyste" >> /etc/ssh/sshd_config
-
-COPY files/motd.txt /etc/motd
-
-EXPOSE 22
-CMD ["/usr/sbin/sshd", "-D"]
-
-EOF
-truncate -s 567 "$ROOT/bastion/Dockerfile.bastion"
-chmod 644 "$ROOT/bastion/Dockerfile.bastion"
-
-mkdir -p "$ROOT/$(dirname "bastion/README.md")"
-cat > "$ROOT/bastion/README.md" <<'EOF'
-# Bastion (entrée joueur, optionnel)
-
-Machine propre sur `dmz_net` (172.32.0.10). Pas de flag, pas de solution.
-Le joueur s'y connecte en SSH (`PORT_BASTION_SSH`, user/mdp dans `.env`)
-et attaque `dns-server` depuis là.
-
-Inclus uniquement si le déploiement le souhaite :
-    docker compose --profile player-access up -d
-
-EOF
-truncate -s 323 "$ROOT/bastion/README.md"
-chmod 644 "$ROOT/bastion/README.md"
-
-mkdir -p "$ROOT/$(dirname "bastion/files/motd.txt")"
-cat > "$ROOT/bastion/files/motd.txt" <<'EOF'
-==============================================================
-  Bastion BatiRenov — Point d'entrée pentest
-==============================================================
-Vous êtes sur le bastion. Le réseau "telecom_net" n'est PAS
-joignable directement depuis cette machine.
-
-Cibles visibles depuis ce bastion (dmz_net) :
-  - 172.32.0.20:53/udp   dns-server   (à exploiter en premier)
-  - 172.32.0.30:80/tcp   web-admin    (utilisable plus tard)
-
-Le binaire vuln_dns_server est dans /opt/ (analyse locale).
-Bonne chasse.
-==============================================================
-
-EOF
-truncate -s 590 "$ROOT/bastion/files/motd.txt"
-chmod 644 "$ROOT/bastion/files/motd.txt"
-
-mkdir -p "$ROOT/$(dirname "docs/ARCHITECTURE.md")"
-cat > "$ROOT/docs/ARCHITECTURE.md" <<'EOF'
+mkdir -p "$ROOT/docs"
+cat > "$ROOT/docs/ARCHITECTURE.md" <<'__INIT_FILE_0008__'
 # Architecture détaillée
 
 ## Réseaux Docker
@@ -353,12 +342,11 @@ cat > "$ROOT/docs/ARCHITECTURE.md" <<'EOF'
   serveur LDAP et ne charge pas de classe distante.
 - Un joueur peut observer le datagramme avec `tcpdump -ni any udp port 53`
   sur `dns-server` ou capturer les octets avec un listener UDP.
-
-EOF
+__INIT_FILE_0008__
 chmod 644 "$ROOT/docs/ARCHITECTURE.md"
 
-mkdir -p "$ROOT/$(dirname "docs/CHECKLIST.md")"
-cat > "$ROOT/docs/CHECKLIST.md" <<'EOF'
+mkdir -p "$ROOT/docs"
+cat > "$ROOT/docs/CHECKLIST.md" <<'__INIT_FILE_0009__'
 # Checklist d'implémentation
 
 ## Épreuve 1 — pwn
@@ -379,7 +367,7 @@ cat > "$ROOT/docs/CHECKLIST.md" <<'EOF'
 - [x] Vérifier `solution/padbuster.py` récupère le JWT complet
 
 ## Épreuve 4 — web_rce
-- [x] Flask `/login` (vérif JWT HS256 avec la clé partagée avec crypto-oracle)
+- [x] Flask `/login` (vérif JWT HS256 avec clé épreuve 2)
 - [x] `/admin/chatbot` (POST message) → log via Java Log4j 2.14.1
 - [x] `LogProcessor` utilise Log4j vuln (JNDI lookup activé)
 - [x] Callback UDP simulé vers dns-server (label = FLAG_EPREUVE4)
@@ -390,12 +378,11 @@ cat > "$ROOT/docs/CHECKLIST.md" <<'EOF'
 - [x] `telecom_net` injoignable depuis `bastion`
 - [x] `dns-server` dual-homed OK
 - [x] Ports exposés : 18122 (bastion), 18180 (web), 15453 (dns)
-
-EOF
+__INIT_FILE_0009__
 chmod 644 "$ROOT/docs/CHECKLIST.md"
 
-mkdir -p "$ROOT/$(dirname "docs/DOCUMENTATION_COMPLETE.md")"
-cat > "$ROOT/docs/DOCUMENTATION_COMPLETE.md" <<'EOF'
+mkdir -p "$ROOT/docs"
+cat > "$ROOT/docs/DOCUMENTATION_COMPLETE.md" <<'__INIT_FILE_0010__'
 # BatiRenov CTF — Documentation complète
 
 ## 1. Présentation générale
@@ -689,17 +676,18 @@ Le payload contient :
 - `nonce_hint` ;
 - `flag` (valeur de `FLAG_EPREUVE2`).
 
-Le provisioner publie aussi des faux topics. Le ciphertext est le produit
-d'un vrai JWT HS256 administrateur chiffré en AES-CBC.
+Le provisioner publie aussi des faux topics pour rendre une recherche
+directe moins triviale. Le ciphertext est le produit d'un vrai JWT HS256
+administrateur chiffré en AES-CBC.
 
 Le joueur conserve :
 
 - `ciphertext`.
 
-La clé HS256 est distincte du mot de passe MQTT et n'est jamais publiée. Le
-JWT chiffré est créé une seule fois par `crypto-oracle`, qui l'écrit dans un
-volume monté en lecture seule par le provisioner. Le deuxième flag est fourni
-directement dans le payload MQTT.
+La clé HS256 n'est pas publiée et est distincte du mot de passe MQTT. Le
+JWT chiffré est créé une seule fois au démarrage de `crypto-oracle`, qui
+l'écrit dans un volume monté en lecture seule par le provisioner. Le deuxième
+flag est fourni directement dans le payload MQTT.
 
 Pour ce challenge, le flag est :
 
@@ -1152,8 +1140,8 @@ Vérifier :
 Vérifier :
 
 - que le JWT contient `role=admin` ;
-- que la clé JWT est partagée entre `crypto-oracle` et `web-admin`, distincte
-  de `MQTT_PASSWORD` ;
+- que la clé JWT est partagée entre `crypto-oracle` et `web-admin`, et
+  distincte de `MQTT_PASSWORD` ;
 - que le header commence exactement par `Bearer ` ;
 - que `/login` n'a pas été utilisée pour obtenir le JWT administrateur.
 
@@ -1177,11 +1165,11 @@ une surface web vulnérable. Le dernier flag exige une preuve hors bande.
 Le projet démontre une chaîne complète, reproductible et interconnectée
 de systèmes de sécurité offensive dans un environnement isolé.
 
-EOF
+__INIT_FILE_0010__
 chmod 644 "$ROOT/docs/DOCUMENTATION_COMPLETE.md"
 
-mkdir -p "$ROOT/$(dirname "docs/FLAGS.md")"
-cat > "$ROOT/docs/FLAGS.md" <<'EOF'
+mkdir -p "$ROOT/docs"
+cat > "$ROOT/docs/FLAGS.md" <<'__INIT_FILE_0011__'
 # Chaîne des flags
 
 | # | Épreuve | Emplacement | Ce qu'il débloque |
@@ -1200,12 +1188,11 @@ cat > "$ROOT/docs/FLAGS.md" <<'EOF'
 
 `ENSEIRB{...}` pour les 4 flags. `MQTT_PASSWORD` peut être un flag-like mais
 n'est pas scoré (c'est un credential, pas une preuve).
-
-EOF
+__INIT_FILE_0011__
 chmod 644 "$ROOT/docs/FLAGS.md"
 
-mkdir -p "$ROOT/$(dirname "epreuve1_pwn/Dockerfile.cible")"
-cat > "$ROOT/epreuve1_pwn/Dockerfile.cible" <<'EOF'
+mkdir -p "$ROOT/epreuve1_pwn"
+cat > "$ROOT/epreuve1_pwn/Dockerfile.cible" <<'__INIT_FILE_0012__'
 FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -1240,20 +1227,15 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 
 EXPOSE 53/udp
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-
-EOF
-truncate -s 1001 "$ROOT/epreuve1_pwn/Dockerfile.cible"
+__INIT_FILE_0012__
 chmod 644 "$ROOT/epreuve1_pwn/Dockerfile.cible"
 
-mkdir -p "$ROOT/$(dirname "epreuve1_pwn/README.md")"
-cat > "$ROOT/epreuve1_pwn/README.md" <<'EOF'
-
-EOF
-truncate -s 0 "$ROOT/epreuve1_pwn/README.md"
+mkdir -p "$ROOT/epreuve1_pwn"
+: > "$ROOT/epreuve1_pwn/README.md"
 chmod 644 "$ROOT/epreuve1_pwn/README.md"
 
-mkdir -p "$ROOT/$(dirname "epreuve1_pwn/docker-compose.epreuve1.yml")"
-cat > "$ROOT/epreuve1_pwn/docker-compose.epreuve1.yml" <<'EOF'
+mkdir -p "$ROOT/epreuve1_pwn"
+cat > "$ROOT/epreuve1_pwn/docker-compose.epreuve1.yml" <<'__INIT_FILE_0014__'
 # Compose isolé pour tester l'épreuve 1 seule.
 # Usage : docker compose -f docker-compose.epreuve1.yml up -d --build
 services:
@@ -1277,13 +1259,11 @@ networks:
     ipam:
       config:
         - subnet: 172.34.0.0/24
-
-EOF
-truncate -s 561 "$ROOT/epreuve1_pwn/docker-compose.epreuve1.yml"
+__INIT_FILE_0014__
 chmod 644 "$ROOT/epreuve1_pwn/docker-compose.epreuve1.yml"
 
-mkdir -p "$ROOT/$(dirname "epreuve1_pwn/files/entrypoint.sh")"
-cat > "$ROOT/epreuve1_pwn/files/entrypoint.sh" <<'EOF'
+mkdir -p "$ROOT/epreuve1_pwn/files"
+cat > "$ROOT/epreuve1_pwn/files/entrypoint.sh" <<'__INIT_FILE_0015__'
 #!/bin/sh
 set -u
 # Écrit le flag + le credential MQTT depuis l'environnement (injecté par le compose)
@@ -1307,12 +1287,11 @@ while true; do
   /usr/local/bin/vuln_dns_server
   sleep 0.1
 done
-
-EOF
+__INIT_FILE_0015__
 chmod 644 "$ROOT/epreuve1_pwn/files/entrypoint.sh"
 
-mkdir -p "$ROOT/$(dirname "epreuve1_pwn/files/note_incident.txt")"
-cat > "$ROOT/epreuve1_pwn/files/note_incident.txt" <<'EOF'
+mkdir -p "$ROOT/epreuve1_pwn/files"
+cat > "$ROOT/epreuve1_pwn/files/note_incident.txt" <<'__INIT_FILE_0016__'
 ===== NOTE D'INCIDENT — SOC BatiRenov =====
 Date : 2026-XX-XX
 Analyste de garde : <votre prénom>
@@ -1331,13 +1310,11 @@ Votre mission :
 
 Bon courage.
 ===== FIN NOTE =====
-
-EOF
-truncate -s 722 "$ROOT/epreuve1_pwn/files/note_incident.txt"
+__INIT_FILE_0016__
 chmod 644 "$ROOT/epreuve1_pwn/files/note_incident.txt"
 
-mkdir -p "$ROOT/$(dirname "epreuve1_pwn/files/vuln_dns_server.c")"
-cat > "$ROOT/epreuve1_pwn/files/vuln_dns_server.c" <<'EOF'
+mkdir -p "$ROOT/epreuve1_pwn/files"
+cat > "$ROOT/epreuve1_pwn/files/vuln_dns_server.c" <<'__INIT_FILE_0017__'
 /* Challenge DNS: format string + stack overflow -> ret2system. */
 #include <stdio.h>
 #include <string.h>
@@ -1408,12 +1385,11 @@ int main(int argc, char **argv) {
     close(sockfd);
     return 0;
 }
-
-EOF
+__INIT_FILE_0017__
 chmod 644 "$ROOT/epreuve1_pwn/files/vuln_dns_server.c"
 
-mkdir -p "$ROOT/$(dirname "epreuve1_pwn/solution/exploit.py")"
-cat > "$ROOT/epreuve1_pwn/solution/exploit.py" <<'EOF'
+mkdir -p "$ROOT/epreuve1_pwn/solution"
+cat > "$ROOT/epreuve1_pwn/solution/exploit.py" <<'__INIT_FILE_0018__'
 #!/usr/bin/env python3
 """
 Solution de référence — Épreuve 1 ret2system.
@@ -1496,13 +1472,11 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-EOF
-truncate -s 2239 "$ROOT/epreuve1_pwn/solution/exploit.py"
+__INIT_FILE_0018__
 chmod 644 "$ROOT/epreuve1_pwn/solution/exploit.py"
 
-mkdir -p "$ROOT/$(dirname "epreuve1_pwn/solution/finder.py")"
-cat > "$ROOT/epreuve1_pwn/solution/finder.py" <<'EOF'
+mkdir -p "$ROOT/epreuve1_pwn/solution"
+cat > "$ROOT/epreuve1_pwn/solution/finder.py" <<'__INIT_FILE_0019__'
 #!/usr/bin/env python3
 """Recherche les positions de format-string utiles sur le binaire Docker."""
 import re
@@ -1552,12 +1526,11 @@ def main():
 if __name__ == "__main__":
     main()
 
-EOF
-truncate -s 1213 "$ROOT/epreuve1_pwn/solution/finder.py"
+__INIT_FILE_0019__
 chmod 644 "$ROOT/epreuve1_pwn/solution/finder.py"
 
-mkdir -p "$ROOT/$(dirname "epreuve2_mitm/Dockerfile.broker")"
-cat > "$ROOT/epreuve2_mitm/Dockerfile.broker" <<'EOF'
+mkdir -p "$ROOT/epreuve2_mitm"
+cat > "$ROOT/epreuve2_mitm/Dockerfile.broker" <<'__INIT_FILE_0020__'
 FROM eclipse-mosquitto:2.0
 
 USER root
@@ -1570,13 +1543,11 @@ COPY files/provisioner.py /opt/provisioner.py
 RUN chmod +x /entrypoint.sh /opt/provisioner.py
 
 ENTRYPOINT ["/entrypoint.sh"]
-
-EOF
-truncate -s 391 "$ROOT/epreuve2_mitm/Dockerfile.broker"
+__INIT_FILE_0020__
 chmod 644 "$ROOT/epreuve2_mitm/Dockerfile.broker"
 
-mkdir -p "$ROOT/$(dirname "epreuve2_mitm/README.md")"
-cat > "$ROOT/epreuve2_mitm/README.md" <<'EOF'
+mkdir -p "$ROOT/epreuve2_mitm"
+cat > "$ROOT/epreuve2_mitm/README.md" <<'__INIT_FILE_0021__'
 # Épreuve 2 — MitM MQTT + fuite de provisioning
 
 ## Contexte
@@ -1623,13 +1594,22 @@ devices) demandent au joueur de :
 - `mosquitto_sub -h mqtt-broker -u analyste -P "$(cat /home/analyste/.mqtt_pass)" -t 'telecom/#' -v`
 - `tcpdump -i eth0 -A port 1883`
 - Le provisioner publie toutes les 20 s (retained).
-
-EOF
+__INIT_FILE_0021__
 chmod 644 "$ROOT/epreuve2_mitm/README.md"
 
-mkdir -p "$ROOT/$(dirname "epreuve2_mitm/docker-compose.epreuve2.yml")"
-cat > "$ROOT/epreuve2_mitm/docker-compose.epreuve2.yml" <<'EOF'
+mkdir -p "$ROOT/epreuve2_mitm"
+cat > "$ROOT/epreuve2_mitm/docker-compose.epreuve2.yml" <<'__INIT_FILE_0022__'
 services:
+  crypto-oracle:
+    build:
+      context: ../epreuve3_crypto
+      dockerfile: Dockerfile.oracle
+    environment:
+      FLAG_EPREUVE3: "ENSEIRB{test_flag3}"
+      JWT_HS256_KEY: "standalone-test-jwt-signing-key-change-me"
+    volumes:
+      - oracle_secret:/app/secret
+
   mqtt-broker:
     build: { context: ., dockerfile: Dockerfile.broker }
     container_name: ctf_mqtt_iso
@@ -1641,24 +1621,13 @@ services:
     volumes:
       - oracle_secret:/oracle-secret:ro
 
-  crypto-oracle:
-    build:
-      context: ../epreuve3_crypto
-      dockerfile: Dockerfile.oracle
-    environment:
-      FLAG_EPREUVE3: "ENSEIRB{test_flag3}"
-      JWT_HS256_KEY: "standalone-test-jwt-signing-key-change-me"
-    volumes:
-      - oracle_secret:/app/secret
-
 volumes:
   oracle_secret:
-
-EOF
+__INIT_FILE_0022__
 chmod 644 "$ROOT/epreuve2_mitm/docker-compose.epreuve2.yml"
 
-mkdir -p "$ROOT/$(dirname "epreuve2_mitm/files/entrypoint.sh")"
-cat > "$ROOT/epreuve2_mitm/files/entrypoint.sh" <<'EOF'
+mkdir -p "$ROOT/epreuve2_mitm/files"
+cat > "$ROOT/epreuve2_mitm/files/entrypoint.sh" <<'__INIT_FILE_0023__'
 #!/bin/sh
 set -eu
 # Génère le fichier passwd Mosquitto à partir de $MQTT_PASSWORD
@@ -1673,22 +1642,19 @@ sleep 1
 
 # Démarre le provisioner (publie flag + ciphertext en boucle)
 exec python3 /opt/provisioner.py
-
-EOF
+__INIT_FILE_0023__
 chmod 644 "$ROOT/epreuve2_mitm/files/entrypoint.sh"
 
-mkdir -p "$ROOT/$(dirname "epreuve2_mitm/files/mosquitto.conf")"
-cat > "$ROOT/epreuve2_mitm/files/mosquitto.conf" <<'EOF'
+mkdir -p "$ROOT/epreuve2_mitm/files"
+cat > "$ROOT/epreuve2_mitm/files/mosquitto.conf" <<'__INIT_FILE_0024__'
 listener 1883 0.0.0.0
 allow_anonymous false
 password_file /mosquitto/config/passwd
-
-EOF
-truncate -s 83 "$ROOT/epreuve2_mitm/files/mosquitto.conf"
+__INIT_FILE_0024__
 chmod 644 "$ROOT/epreuve2_mitm/files/mosquitto.conf"
 
-mkdir -p "$ROOT/$(dirname "epreuve2_mitm/files/provisioner.py")"
-cat > "$ROOT/epreuve2_mitm/files/provisioner.py" <<'EOF'
+mkdir -p "$ROOT/epreuve2_mitm/files"
+cat > "$ROOT/epreuve2_mitm/files/provisioner.py" <<'__INIT_FILE_0025__'
 #!/usr/bin/env python3
 """
 Provisioner — publie périodiquement sur telecom/provisioning :
@@ -1740,12 +1706,11 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-EOF
+__INIT_FILE_0025__
 chmod 644 "$ROOT/epreuve2_mitm/files/provisioner.py"
 
-mkdir -p "$ROOT/$(dirname "epreuve2_mitm/solution/sniff.py")"
-cat > "$ROOT/epreuve2_mitm/solution/sniff.py" <<'EOF'
+mkdir -p "$ROOT/epreuve2_mitm/solution"
+cat > "$ROOT/epreuve2_mitm/solution/sniff.py" <<'__INIT_FILE_0026__'
 #!/usr/bin/env python3
 """
 Solution de référence — Épreuve 2.
@@ -1779,13 +1744,11 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-EOF
-truncate -s 962 "$ROOT/epreuve2_mitm/solution/sniff.py"
+__INIT_FILE_0026__
 chmod 644 "$ROOT/epreuve2_mitm/solution/sniff.py"
 
-mkdir -p "$ROOT/$(dirname "epreuve3_crypto/Dockerfile.oracle")"
-cat > "$ROOT/epreuve3_crypto/Dockerfile.oracle" <<'EOF'
+mkdir -p "$ROOT/epreuve3_crypto"
+cat > "$ROOT/epreuve3_crypto/Dockerfile.oracle" <<'__INIT_FILE_0027__'
 FROM python:3.12-slim
 WORKDIR /app
 COPY files/requirements.txt .
@@ -1795,13 +1758,11 @@ COPY files/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 EXPOSE 5000
 ENTRYPOINT ["/entrypoint.sh"]
-
-EOF
-truncate -s 249 "$ROOT/epreuve3_crypto/Dockerfile.oracle"
+__INIT_FILE_0027__
 chmod 644 "$ROOT/epreuve3_crypto/Dockerfile.oracle"
 
-mkdir -p "$ROOT/$(dirname "epreuve3_crypto/README.md")"
-cat > "$ROOT/epreuve3_crypto/README.md" <<'EOF'
+mkdir -p "$ROOT/epreuve3_crypto"
+cat > "$ROOT/epreuve3_crypto/README.md" <<'__INIT_FILE_0028__'
 # Épreuve 3 — Padding oracle AES-CBC
 
 ## Contexte
@@ -1814,8 +1775,8 @@ Le service `crypto-oracle:5000` (réseau `telecom_net`) expose :
   - `400 {"error": "padding"}` sinon
 
 Le ciphertext publié à l'épreuve 2 est un **JWT admin** chiffré en AES-CBC.
-Le service crypto-oracle le génère une seule fois au démarrage et l'écrit
-dans un volume Docker monté en lecture seule par le provisioner. Ce volume
+Le service crypto-oracle le génère une seule fois au démarrage et le place
+dans un volume Docker partagé en lecture seule avec le provisioner. Ce volume
 n'est pas monté dans le pivot joueur. La clé HS256 est distincte du mot de
 passe MQTT et n'est jamais publiée ; le JWT déchiffré peut être vérifié par
 le web sans connaître cette clé.
@@ -1841,12 +1802,11 @@ Depuis le shell `dns-server` (réseau `telecom_net`) :
 - Compréhension AES-CBC + PKCS#7
 - Oracle de padding (Bleichenbacher-like)
 - Scripting réseau depuis un pivot
-
-EOF
+__INIT_FILE_0028__
 chmod 644 "$ROOT/epreuve3_crypto/README.md"
 
-mkdir -p "$ROOT/$(dirname "epreuve3_crypto/docker-compose.epreuve3.yml")"
-cat > "$ROOT/epreuve3_crypto/docker-compose.epreuve3.yml" <<'EOF'
+mkdir -p "$ROOT/epreuve3_crypto"
+cat > "$ROOT/epreuve3_crypto/docker-compose.epreuve3.yml" <<'__INIT_FILE_0029__'
 services:
   crypto-oracle:
     build: { context: ., dockerfile: Dockerfile.oracle }
@@ -1860,12 +1820,11 @@ services:
 
 volumes:
   oracle_secret:
-
-EOF
+__INIT_FILE_0029__
 chmod 644 "$ROOT/epreuve3_crypto/docker-compose.epreuve3.yml"
 
-mkdir -p "$ROOT/$(dirname "epreuve3_crypto/files/entrypoint.sh")"
-cat > "$ROOT/epreuve3_crypto/files/entrypoint.sh" <<'EOF'
+mkdir -p "$ROOT/epreuve3_crypto/files"
+cat > "$ROOT/epreuve3_crypto/files/entrypoint.sh" <<'__INIT_FILE_0030__'
 #!/bin/sh
 set -eu
 python3 - <<'PY'
@@ -1896,12 +1855,11 @@ os.chmod(temporary_path, 0o600)
 os.replace(temporary_path, secret_path)
 PY
 exec python3 /app/oracle.py
-
-EOF
+__INIT_FILE_0030__
 chmod 644 "$ROOT/epreuve3_crypto/files/entrypoint.sh"
 
-mkdir -p "$ROOT/$(dirname "epreuve3_crypto/files/oracle.py")"
-cat > "$ROOT/epreuve3_crypto/files/oracle.py" <<'EOF'
+mkdir -p "$ROOT/epreuve3_crypto/files"
+cat > "$ROOT/epreuve3_crypto/files/oracle.py" <<'__INIT_FILE_0031__'
 #!/usr/bin/env python3
 """
 Oracle de padding AES-CBC.
@@ -1952,22 +1910,19 @@ def decrypt():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000)
-
-EOF
+__INIT_FILE_0031__
 chmod 644 "$ROOT/epreuve3_crypto/files/oracle.py"
 
-mkdir -p "$ROOT/$(dirname "epreuve3_crypto/files/requirements.txt")"
-cat > "$ROOT/epreuve3_crypto/files/requirements.txt" <<'EOF'
+mkdir -p "$ROOT/epreuve3_crypto/files"
+cat > "$ROOT/epreuve3_crypto/files/requirements.txt" <<'__INIT_FILE_0032__'
 flask==3.0.3
 cryptography==42.0.8
 pyjwt==2.8.0
-
-EOF
-truncate -s 47 "$ROOT/epreuve3_crypto/files/requirements.txt"
+__INIT_FILE_0032__
 chmod 644 "$ROOT/epreuve3_crypto/files/requirements.txt"
 
-mkdir -p "$ROOT/$(dirname "epreuve3_crypto/solution/padbuster.py")"
-cat > "$ROOT/epreuve3_crypto/solution/padbuster.py" <<'EOF'
+mkdir -p "$ROOT/epreuve3_crypto/solution"
+cat > "$ROOT/epreuve3_crypto/solution/padbuster.py" <<'__INIT_FILE_0033__'
 #!/usr/bin/env python3
 """Attaque padding oracle CBC classique, bloc par bloc, octet par octet."""
 import base64
@@ -2032,13 +1987,11 @@ if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("Usage: padbuster.py <ciphertext_b64>")
     print(attack(sys.argv[1]).decode(errors="replace"))
-
-EOF
-truncate -s 2230 "$ROOT/epreuve3_crypto/solution/padbuster.py"
+__INIT_FILE_0033__
 chmod 644 "$ROOT/epreuve3_crypto/solution/padbuster.py"
 
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/Dockerfile.web")"
-cat > "$ROOT/epreuve4_web_rce/Dockerfile.web" <<'EOF'
+mkdir -p "$ROOT/epreuve4_web_rce"
+cat > "$ROOT/epreuve4_web_rce/Dockerfile.web" <<'__INIT_FILE_0034__'
 # Deux stages : on compile le LogProcessor Java avec Log4j 2.14.1 (vuln)
 # puis on assemble l'image Python + JRE.
 
@@ -2068,13 +2021,11 @@ RUN chmod +x /entrypoint.sh
 
 EXPOSE 80
 ENTRYPOINT ["/entrypoint.sh"]
-
-EOF
-truncate -s 921 "$ROOT/epreuve4_web_rce/Dockerfile.web"
+__INIT_FILE_0034__
 chmod 644 "$ROOT/epreuve4_web_rce/Dockerfile.web"
 
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/README.md")"
-cat > "$ROOT/epreuve4_web_rce/README.md" <<'EOF'
+mkdir -p "$ROOT/epreuve4_web_rce"
+cat > "$ROOT/epreuve4_web_rce/README.md" <<'__INIT_FILE_0035__'
 # Épreuve 4 — Web admin + Log4Shell
 
 ## Contexte
@@ -2110,16 +2061,15 @@ critique**.)
 
 ## Aide
 
-- Le JWT est signé avec une clé partagée entre `crypto-oracle` et
+- Le JWT est signé avec une clé privée partagée entre `crypto-oracle` et
   `web-admin`, distincte de `MQTT_PASSWORD` et non publiée sur MQTT.
 - Écoute OOB : `tcpdump -ni any udp port 53` sur `dns-server`.
 - Payload JNDI simulé : `${jndi:dns://probe/dns-server}`.
-
-EOF
+__INIT_FILE_0035__
 chmod 644 "$ROOT/epreuve4_web_rce/README.md"
 
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/docker-compose.epreuve4.yml")"
-cat > "$ROOT/epreuve4_web_rce/docker-compose.epreuve4.yml" <<'EOF'
+mkdir -p "$ROOT/epreuve4_web_rce"
+cat > "$ROOT/epreuve4_web_rce/docker-compose.epreuve4.yml" <<'__INIT_FILE_0036__'
 services:
   web-admin:
     build: { context: ., dockerfile: Dockerfile.web }
@@ -2131,12 +2081,11 @@ services:
     ports: ["18180:80"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
-
-EOF
+__INIT_FILE_0036__
 chmod 644 "$ROOT/epreuve4_web_rce/docker-compose.epreuve4.yml"
 
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/files/app.py")"
-cat > "$ROOT/epreuve4_web_rce/files/app.py" <<'EOF'
+mkdir -p "$ROOT/epreuve4_web_rce/files"
+cat > "$ROOT/epreuve4_web_rce/files/app.py" <<'__INIT_FILE_0037__'
 #!/usr/bin/env python3
 """
 Panneau admin — façade chatbot + Log4j vuln.
@@ -2207,12 +2156,11 @@ def chatbot_send():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=80)
-
-EOF
+__INIT_FILE_0037__
 chmod 644 "$ROOT/epreuve4_web_rce/files/app.py"
 
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/files/entrypoint.sh")"
-cat > "$ROOT/epreuve4_web_rce/files/entrypoint.sh" <<'EOF'
+mkdir -p "$ROOT/epreuve4_web_rce/files"
+cat > "$ROOT/epreuve4_web_rce/files/entrypoint.sh" <<'__INIT_FILE_0038__'
 #!/bin/sh
 set -eu
 java -jar /app/log4shell-service.jar &
@@ -2232,23 +2180,11 @@ else:
 PY
 
 exec flask --app app run --host 0.0.0.0 --port 80
-
-EOF
-truncate -s 408 "$ROOT/epreuve4_web_rce/files/entrypoint.sh"
+__INIT_FILE_0038__
 chmod 644 "$ROOT/epreuve4_web_rce/files/entrypoint.sh"
 
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/files/requirements.txt")"
-cat > "$ROOT/epreuve4_web_rce/files/requirements.txt" <<'EOF'
-flask==3.0.3
-pyjwt==2.8.0
-requests==2.32.3
-
-EOF
-truncate -s 43 "$ROOT/epreuve4_web_rce/files/requirements.txt"
-chmod 644 "$ROOT/epreuve4_web_rce/files/requirements.txt"
-
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/files/log4j/LogProcessor.java")"
-cat > "$ROOT/epreuve4_web_rce/files/log4j/LogProcessor.java" <<'EOF'
+mkdir -p "$ROOT/epreuve4_web_rce/files/log4j"
+cat > "$ROOT/epreuve4_web_rce/files/log4j/LogProcessor.java" <<'__INIT_FILE_0039__'
 package com.batirenov;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -2391,12 +2327,11 @@ public class LogProcessor {
     }
 }
 
-EOF
-truncate -s 5478 "$ROOT/epreuve4_web_rce/files/log4j/LogProcessor.java"
+__INIT_FILE_0039__
 chmod 644 "$ROOT/epreuve4_web_rce/files/log4j/LogProcessor.java"
 
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/files/log4j/pom.xml")"
-cat > "$ROOT/epreuve4_web_rce/files/log4j/pom.xml" <<'EOF'
+mkdir -p "$ROOT/epreuve4_web_rce/files/log4j"
+cat > "$ROOT/epreuve4_web_rce/files/log4j/pom.xml" <<'__INIT_FILE_0040__'
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -2442,13 +2377,19 @@ cat > "$ROOT/epreuve4_web_rce/files/log4j/pom.xml" <<'EOF'
     </plugins>
   </build>
 </project>
-
-EOF
-truncate -s 1447 "$ROOT/epreuve4_web_rce/files/log4j/pom.xml"
+__INIT_FILE_0040__
 chmod 644 "$ROOT/epreuve4_web_rce/files/log4j/pom.xml"
 
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/files/templates/chatbot.html")"
-cat > "$ROOT/epreuve4_web_rce/files/templates/chatbot.html" <<'EOF'
+mkdir -p "$ROOT/epreuve4_web_rce/files"
+cat > "$ROOT/epreuve4_web_rce/files/requirements.txt" <<'__INIT_FILE_0041__'
+flask==3.0.3
+pyjwt==2.8.0
+requests==2.32.3
+__INIT_FILE_0041__
+chmod 644 "$ROOT/epreuve4_web_rce/files/requirements.txt"
+
+mkdir -p "$ROOT/epreuve4_web_rce/files/templates"
+cat > "$ROOT/epreuve4_web_rce/files/templates/chatbot.html" <<'__INIT_FILE_0042__'
 <!doctype html>
 <title>BatiRenov - Chatbot</title>
 <h1>Assistant de supervision</h1>
@@ -2466,13 +2407,11 @@ async function send() {
   document.getElementById('out').textContent = await r.text();
 }
 </script>
-
-EOF
-truncate -s 601 "$ROOT/epreuve4_web_rce/files/templates/chatbot.html"
+__INIT_FILE_0042__
 chmod 644 "$ROOT/epreuve4_web_rce/files/templates/chatbot.html"
 
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/files/templates/login.html")"
-cat > "$ROOT/epreuve4_web_rce/files/templates/login.html" <<'EOF'
+mkdir -p "$ROOT/epreuve4_web_rce/files/templates"
+cat > "$ROOT/epreuve4_web_rce/files/templates/login.html" <<'__INIT_FILE_0043__'
 <!doctype html>
 <title>BatiRenov - Login</title>
 <h1>Panneau d'administration BatiRenov</h1>
@@ -2492,13 +2431,11 @@ document.getElementById('f').onsubmit = async (e) => {
   document.getElementById('out').textContent = await r.text();
 };
 </script>
-
-EOF
-truncate -s 615 "$ROOT/epreuve4_web_rce/files/templates/login.html"
+__INIT_FILE_0043__
 chmod 644 "$ROOT/epreuve4_web_rce/files/templates/login.html"
 
-mkdir -p "$ROOT/$(dirname "epreuve4_web_rce/solution/log4shell.py")"
-cat > "$ROOT/epreuve4_web_rce/solution/log4shell.py" <<'EOF'
+mkdir -p "$ROOT/epreuve4_web_rce/solution"
+cat > "$ROOT/epreuve4_web_rce/solution/log4shell.py" <<'__INIT_FILE_0044__'
 #!/usr/bin/env python3
 """
 Solution de référence — Épreuve 4.
@@ -2528,32 +2465,26 @@ if __name__ == "__main__":
         raise SystemExit("Usage: log4shell.py <web-url> <jwt> <oob-host>")
     web, jwt, oob = sys.argv[1], sys.argv[2], sys.argv[3]
     exploit(web, jwt, oob)
-
-EOF
-truncate -s 837 "$ROOT/epreuve4_web_rce/solution/log4shell.py"
+__INIT_FILE_0044__
 chmod 644 "$ROOT/epreuve4_web_rce/solution/log4shell.py"
 
-mkdir -p "$ROOT/$(dirname "scripts/build_all.sh")"
-cat > "$ROOT/scripts/build_all.sh" <<'EOF'
+mkdir -p "$ROOT/scripts"
+cat > "$ROOT/scripts/build_all.sh" <<'__INIT_FILE_0045__'
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 [ -f .env ] || { echo "missing .env (cp .env.example .env)"; exit 1; }
 docker compose build
-
-EOF
-truncate -s 169 "$ROOT/scripts/build_all.sh"
+__INIT_FILE_0045__
 chmod 755 "$ROOT/scripts/build_all.sh"
 
-mkdir -p "$ROOT/$(dirname "scripts/reset.sh")"
-cat > "$ROOT/scripts/reset.sh" <<'EOF'
+mkdir -p "$ROOT/scripts"
+cat > "$ROOT/scripts/reset.sh" <<'__INIT_FILE_0046__'
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 [ -f .env ] || { echo "missing .env"; exit 1; }
 docker compose down -v --remove-orphans || true
 docker compose up -d --build
-
-EOF
-truncate -s 202 "$ROOT/scripts/reset.sh"
+__INIT_FILE_0046__
 chmod 755 "$ROOT/scripts/reset.sh"
