@@ -1,0 +1,29 @@
+# Deux stages : on compile le LogProcessor Java avec Log4j 2.14.1 (vuln)
+# puis on assemble l'image Python + JRE.
+
+# --- Stage 1 : build Java ---
+FROM maven:3.9-eclipse-temurin-17 AS java-build
+WORKDIR /build
+COPY files/log4j/pom.xml .
+COPY files/log4j/LogProcessor.java src/main/java/com/batirenov/LogProcessor.java
+RUN mvn -q -DskipTests package
+
+# --- Stage 2 : runtime Flask + JRE ---
+FROM python:3.12-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      default-jre-headless \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY files/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY files/app.py .
+COPY files/templates/ templates/
+COPY --from=java-build /build/target/log4shell-service.jar /app/log4shell-service.jar
+COPY files/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 80
+ENTRYPOINT ["/entrypoint.sh"]

@@ -1,0 +1,13 @@
+==============================================================
+  Bastion BatiRenov — Point d'entrée pentest
+==============================================================
+Vous êtes sur le bastion. Le réseau "telecom_net" n'est PAS
+joignable directement depuis cette machine.
+
+Cibles visibles depuis ce bastion (dmz_net) :
+  - 172.32.0.20:53/udp   dns-server   (à exploiter en premier)
+  - 172.32.0.30:80/tcp   web-admin    (utilisable plus tard)
+
+Le binaire vuln_dns_server est dans /opt/ (analyse locale).
+Bonne chasse.
+==============================================================

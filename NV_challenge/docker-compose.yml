@@ -1,0 +1,109 @@
+# =============================================================================
+# BatiRenov CTF — compose global (4 cibles + bastion optionnel)
+# =============================================================================
+services:
+
+  # ---------------- Bastion (entrée joueur, profile "player-access") --------
+  bastion:
+    build:
+      context: ./bastion
+      dockerfile: Dockerfile.bastion
+    container_name: ctf_batirenov_bastion
+    hostname: bastion
+    environment:
+      BASTION_USER: ${BASTION_USER:-analyste}
+      BASTION_PASSWORD: ${BASTION_PASSWORD:-ENSEIRB2026}
+    ports:
+      - "${PORT_BASTION_SSH:-18122}:22"
+    networks:
+      dmz_net:
+        ipv4_address: 172.32.0.10
+    profiles: ["player-access"]
+
+  # ---------------- Épreuve 1 : DNS server vuln (dual-homed pivot) ---------
+  dns-server:
+    build:
+      context: ./epreuve1_pwn
+      dockerfile: Dockerfile.cible
+    container_name: ctf_batirenov_dns
+    cap_add:
+      - SYS_PTRACE
+    hostname: dns-server
+    environment:
+      FLAG_EPREUVE1: ${FLAG_EPREUVE1}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      DNS_USER: ${DNS_USER:-analyste}
+    ports:
+      - "${PORT_DNS_UDP:-15453}:53/udp"
+    networks:
+      dmz_net:
+        ipv4_address: 172.32.0.20
+      telecom_net:
+        ipv4_address: 172.33.0.20
+    depends_on: [mqtt-broker, crypto-oracle]
+
+  # ---------------- Épreuve 2 : broker MQTT + provisioner ------------------
+  mqtt-broker:
+    build:
+      context: ./epreuve2_mitm
+      dockerfile: Dockerfile.broker
+    container_name: ctf_batirenov_mqtt
+    hostname: mqtt-broker
+    environment:
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      FLAG_EPREUVE2: ${FLAG_EPREUVE2}
+    networks:
+      telecom_net:
+        ipv4_address: 172.33.0.30
+    depends_on: [crypto-oracle]
+    volumes:
+      - oracle_secret:/oracle-secret:ro
+
+  # ---------------- Épreuve 3 : oracle de padding AES-CBC -----------------
+  crypto-oracle:
+    build:
+      context: ./epreuve3_crypto
+      dockerfile: Dockerfile.oracle
+    container_name: ctf_batirenov_oracle
+    hostname: crypto-oracle
+    environment:
+      FLAG_EPREUVE3: ${FLAG_EPREUVE3}
+      JWT_HS256_KEY: ${JWT_HS256_KEY:?Set JWT_HS256_KEY in .env}
+    networks:
+      telecom_net:
+        ipv4_address: 172.33.0.40
+    volumes:
+      - oracle_secret:/app/secret
+
+  # ---------------- Épreuve 4 : panneau admin Flask + Log4Shell -----------
+  web-admin:
+    build:
+      context: ./epreuve4_web_rce
+      dockerfile: Dockerfile.web
+    container_name: ctf_batirenov_web
+    hostname: web-admin
+    environment:
+      FLAG_EPREUVE4: ${FLAG_EPREUVE4}
+      JWT_HS256_KEY: ${JWT_HS256_KEY:?Set JWT_HS256_KEY in .env}
+      # Hôte vers lequel le Log4Shell doit faire le callback OOB
+      OOB_HOST: ${OOB_HOST:-dns-server}
+    ports:
+      - "${PORT_WEB_HTTP:-18180}:80"
+    networks:
+      dmz_net:
+        ipv4_address: 172.32.0.30
+
+networks:
+  dmz_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.32.0.0/24
+  telecom_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.33.0.0/24
+
+volumes:
+  oracle_secret:

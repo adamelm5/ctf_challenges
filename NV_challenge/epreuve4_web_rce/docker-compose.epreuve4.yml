@@ -1,0 +1,11 @@
+services:
+  web-admin:
+    build: { context: ., dockerfile: Dockerfile.web }
+    container_name: ctf_web_iso
+    environment:
+      FLAG_EPREUVE4: "ENSEIRB{test_flag4}"
+      JWT_HS256_KEY: "standalone-test-jwt-signing-key-change-me"
+      OOB_HOST: "host.docker.internal"
+    ports: ["18180:80"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

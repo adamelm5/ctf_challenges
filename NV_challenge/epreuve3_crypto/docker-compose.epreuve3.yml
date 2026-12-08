@@ -1,0 +1,13 @@
+services:
+  crypto-oracle:
+    build: { context: ., dockerfile: Dockerfile.oracle }
+    container_name: ctf_oracle_iso
+    environment:
+      FLAG_EPREUVE3: "ENSEIRB{test_flag3}"
+      JWT_HS256_KEY: "standalone-test-jwt-signing-key-change-me"
+    ports: ["5000:5000"]
+    volumes:
+      - oracle_secret:/app/secret
+
+volumes:
+  oracle_secret:

@@ -1,0 +1,17 @@
+<!doctype html>
+<title>BatiRenov - Chatbot</title>
+<h1>Assistant de supervision</h1>
+<textarea id="m" rows="4" cols="60" placeholder="Message..."></textarea><br>
+<button onclick="send()">Envoyer</button>
+<pre id="out"></pre>
+<script>
+async function send() {
+  const token = prompt("JWT admin :");
+  const r = await fetch('/admin/chatbot', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token},
+    body: JSON.stringify({message: document.getElementById('m').value})
+  });
+  document.getElementById('out').textContent = await r.text();
+}
+</script>

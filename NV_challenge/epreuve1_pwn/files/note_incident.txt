@@ -1,0 +1,18 @@
+===== NOTE D'INCIDENT — SOC BatiRenov =====
+Date : 2026-XX-XX
+Analyste de garde : <votre prénom>
+
+Un serveur DNS interne (172.32.0.20:53/udp, hostname "dns-server") fait
+tourner un binaire vulnérable. Nous soupçonnons une compromission
+antérieure : le serveur est "dual-homed" et fait le pont entre notre DMZ
+et le réseau télécom (non routé publiquement).
+
+Votre mission :
+  1. Le binaire vuln_dns_server est fourni sur votre bastion (cf. /opt/).
+  2. Trouvez la faille (format string + buffer overflow).
+  3. Écrivez un client UDP Python pour obtenir un shell distant.
+  4. Le flag est dans /flag.txt.
+  5. Un fichier /home/analyste/.mqtt_pass vous sera utile pour la suite.
+
+Bon courage.
+===== FIN NOTE =====

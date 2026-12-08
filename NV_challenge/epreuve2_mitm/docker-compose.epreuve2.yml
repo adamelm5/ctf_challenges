@@ -1,0 +1,24 @@
+services:
+  crypto-oracle:
+    build:
+      context: ../epreuve3_crypto
+      dockerfile: Dockerfile.oracle
+    environment:
+      FLAG_EPREUVE3: "ENSEIRB{test_flag3}"
+      JWT_HS256_KEY: "standalone-test-jwt-signing-key-change-me"
+    volumes:
+      - oracle_secret:/app/secret
+
+  mqtt-broker:
+    build: { context: ., dockerfile: Dockerfile.broker }
+    container_name: ctf_mqtt_iso
+    environment:
+      MQTT_PASSWORD: "ENSEIRB{test_mqtt_pass}"
+      FLAG_EPREUVE2: "ENSEIRB{test_flag2}"
+    ports: ["1883:1883"]
+    depends_on: [crypto-oracle]
+    volumes:
+      - oracle_secret:/oracle-secret:ro
+
+volumes:
+  oracle_secret:

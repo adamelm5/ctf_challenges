@@ -1,0 +1,19 @@
+<!doctype html>
+<title>BatiRenov - Login</title>
+<h1>Panneau d'administration BatiRenov</h1>
+<form id="f">
+  <input id="u" placeholder="username" value="admin"><br>
+  <input id="p" placeholder="password" type="password"><br>
+  <button>Login</button>
+</form>
+<pre id="out"></pre>
+<script>
+document.getElementById('f').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await fetch('/login', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({username: u.value, password: p.value})
+  });
+  document.getElementById('out').textContent = await r.text();
+};
+</script>

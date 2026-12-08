@@ -1,0 +1,7 @@
+.env
+*.log
+**/solution/__pycache__/
+**/files/__pycache__/
+**/build/
+**/*.o
+**/vuln_dns_server

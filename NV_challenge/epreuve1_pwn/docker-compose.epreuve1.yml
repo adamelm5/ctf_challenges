@@ -1,0 +1,23 @@
+# Compose isolé pour tester l'épreuve 1 seule.
+# Usage : docker compose -f docker-compose.epreuve1.yml up -d --build
+services:
+  dns-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.cible
+    container_name: ctf_dns_iso
+    hostname: dns-server
+    environment:
+      FLAG_EPREUVE1: "ENSEIRB{test_local_flag}"
+      MQTT_PASSWORD: "ENSEIRB{test_local_mqtt}"
+      DNS_USER: analyste
+    ports:
+      - "15453:53/udp"
+    networks:
+      - dmz_iso
+networks:
+  dmz_iso:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.34.0.0/24

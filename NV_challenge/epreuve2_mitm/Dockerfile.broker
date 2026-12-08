@@ -1,0 +1,12 @@
+FROM eclipse-mosquitto:2.0
+
+USER root
+RUN apk add --no-cache python3 py3-paho-mqtt py3-cryptography py3-pip \
+    && pip install --break-system-packages pyjwt==2.8.0
+
+COPY files/mosquitto.conf /mosquitto/config/mosquitto.conf
+COPY files/entrypoint.sh /entrypoint.sh
+COPY files/provisioner.py /opt/provisioner.py
+RUN chmod +x /entrypoint.sh /opt/provisioner.py
+
+ENTRYPOINT ["/entrypoint.sh"]
